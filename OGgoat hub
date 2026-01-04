@@ -1,0 +1,277 @@
+-- [[ OGgoat Hub – Delta-Friendly Mobile Control Hub ]]
+-- LocalScript for Delta Executor
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:FindFirstChildOfClass("Humanoid")
+local hrp = character:WaitForChild("HumanoidRootPart")
+
+-- ----------------------
+-- CoreGui & Main Frame
+-- ----------------------
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "OGgoat Hub"
+screenGui.Parent = game:GetService("CoreGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 300, 0, 400)
+frame.Position = UDim2.new(0.5, -150, 0.5, -200)
+frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+frame.Parent = screenGui
+
+local frameCorner = Instance.new("UICorner", frame)
+frameCorner.CornerRadius = UDim.new(0, 8)
+
+local title = Instance.new("TextLabel", frame)
+title.Size = UDim2.new(1, 0, 0, 30)
+title.Text = "OGgoat Hub"
+title.BackgroundTransparency = 1
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 18
+
+-- ----------------------
+-- Floating Toggle Button
+-- ----------------------
+local toggleButton = Instance.new("TextButton", screenGui)
+toggleButton.Size = UDim2.new(0, 80, 0, 40)
+toggleButton.Position = UDim2.new(0.9, -40, 0.05, 0)
+toggleButton.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+toggleButton.Text = "Menu"
+toggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleButton.Font = Enum.Font.Gotham
+toggleButton.TextSize = 16
+local toggleCorner = Instance.new("UICorner", toggleButton)
+toggleCorner.CornerRadius = UDim.new(0, 8)
+
+toggleButton.MouseButton1Click:Connect(function()
+	frame.Visible = not frame.Visible
+end)
+
+-- ----------------------
+-- Slider Helper Function
+-- ----------------------
+local function createSlider(labelText, posY, min, max, default)
+	local lbl = Instance.new("TextLabel", frame)
+	lbl.Size = UDim2.new(0.8, 0, 0, 30)
+	lbl.Position = UDim2.new(0.1, 0, posY, 0)
+	lbl.Text = labelText .. ": " .. default
+	lbl.BackgroundTransparency = 1
+	lbl.TextColor3 = Color3.fromRGB(255,255,255)
+	lbl.Font = Enum.Font.Gotham
+	lbl.TextSize = 16
+
+	local slider = Instance.new("Frame", frame)
+	slider.Size = UDim2.new(0.8, 0, 0, 20)
+	slider.Position = UDim2.new(0.1,0,posY+0.07,0)
+	slider.BackgroundColor3 = Color3.fromRGB(60,60,60)
+
+	local handle = Instance.new("Frame", slider)
+	handle.Size = UDim2.new((default-min)/(max-min),0,1,0)
+	handle.Position = UDim2.new(0,0,0,0)
+	handle.BackgroundColor3 = Color3.fromRGB(200,200,200)
+	local handleCorner = Instance.new("UICorner", handle)
+	handleCorner.CornerRadius = UDim.new(0,10)
+
+	return lbl, slider, handle
+end
+
+local jumpLabel, jumpSlider, jumpHandle = createSlider("Jump Power",0.08,50,150,50)
+local speedLabel, speedSlider, speedHandle = createSlider("Walk Speed",0.28,16,100,16)
+local flyLabel, flySlider, flyHandle = createSlider("Fly Speed",0.55,20,200,50)
+
+-- ----------------------
+-- Fly & Noclip Buttons
+-- ----------------------
+local flyButton = Instance.new("TextButton", frame)
+flyButton.Size = UDim2.new(0.8, 0, 0, 40)
+flyButton.Position = UDim2.new(0.1, 0, 0.42, 0)
+flyButton.BackgroundColor3 = Color3.fromRGB(60,60,60)
+flyButton.Text = "Fly: OFF"
+flyButton.TextColor3 = Color3.fromRGB(255,255,255)
+flyButton.Font = Enum.Font.Gotham
+flyButton.TextSize = 16
+local flyCorner = Instance.new("UICorner", flyButton)
+flyCorner.CornerRadius = UDim.new(0,8)
+
+local noclipButton = Instance.new("TextButton", frame)
+noclipButton.Size = UDim2.new(0.8, 0, 0, 40)
+noclipButton.Position = UDim2.new(0.1,0,0.5,0)
+noclipButton.BackgroundColor3 = Color3.fromRGB(60,60,60)
+noclipButton.Text = "Noclip: OFF"
+noclipButton.TextColor3 = Color3.fromRGB(255,255,255)
+noclipButton.Font = Enum.Font.Gotham
+noclipButton.TextSize = 16
+local noclipCorner = Instance.new("UICorner", noclipButton)
+noclipCorner.CornerRadius = UDim.new(0,8)
+
+-- ----------------------
+-- Variables
+-- ----------------------
+local flying = false
+local noclipping = false
+local flySpeed = 50
+
+-- ----------------------
+-- Slider Setup Function
+-- ----------------------
+local function setupSlider(sliderFrame, handleFrame, label, min, max, default, callback)
+	handleFrame.Position = UDim2.new((default-min)/(max-min),0,0,0)
+	label.Text = label.Text:match(".*:") .. " " .. default
+
+	local draggingSlider = false
+
+	handleFrame.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch then
+			draggingSlider = true
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					draggingSlider = false
+				end
+			end)
+		end
+	end)
+
+	UIS.InputChanged:Connect(function(input)
+		if draggingSlider and input.UserInputType == Enum.UserInputType.Touch then
+			local relativePos = math.clamp((input.Position.X - sliderFrame.AbsolutePosition.X)/sliderFrame.AbsoluteSize.X,0,1)
+			handleFrame.Position = UDim2.new(relativePos,0,0,0)
+			local value = math.floor(min + (max-min)*relativePos)
+			label.Text = label.Text:match(".*:") .. " " .. value
+			callback(value)
+		end
+	end)
+end
+
+-- ----------------------
+-- Connect Sliders
+-- ----------------------
+setupSlider(jumpSlider,jumpHandle,jumpLabel,50,150,50,function(value)
+	humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then humanoid.JumpPower = value end
+end)
+
+setupSlider(speedSlider,speedHandle,speedLabel,16,100,16,function(value)
+	humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then humanoid.WalkSpeed = value end
+end)
+
+setupSlider(flySlider,flyHandle,flyLabel,20,200,50,function(value)
+	flySpeed = value
+end)
+
+-- ----------------------
+-- Fly & Noclip Buttons Logic
+-- ----------------------
+flyButton.MouseButton1Click:Connect(function()
+	flying = not flying
+	flyButton.Text = flying and "Fly: ON" or "Fly: OFF"
+	if flying then hrp.Anchored = false end
+end)
+
+noclipButton.MouseButton1Click:Connect(function()
+	noclipping = not noclipping
+	noclipButton.Text = noclipping and "Noclip: ON" or "Noclip: OFF"
+end)
+
+-- ----------------------
+-- Draggable Logic
+-- ----------------------
+local dragging, dragInput, dragStart, startPos
+local function update(input)
+	local delta = input.Position - dragStart
+	frame.Position = UDim2.new(startPos.X.Scale,startPos.X.Offset + delta.X,
+		startPos.Y.Scale,startPos.Y.Offset + delta.Y)
+end
+
+frame.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		startPos = frame.Position
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then dragging = false end
+		end)
+	end
+end)
+
+frame.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch then dragInput = input end
+end)
+
+UIS.InputChanged:Connect(function(input)
+	if input == dragInput and dragging then update(input) end
+end)
+
+-- ----------------------
+-- Mobile Fly Controls (Touch Buttons)
+-- ----------------------
+-- Create directional buttons for mobile
+local function createDirButton(text,pos)
+	local btn = Instance.new("TextButton", screenGui)
+	btn.Size = UDim2.new(0,60,0,60)
+	btn.Position = pos
+	btn.Text = text
+	btn.TextColor3 = Color3.new(1,1,1)
+	btn.BackgroundColor3 = Color3.fromRGB(60,60,60)
+	local corner = Instance.new("UICorner",btn)
+	corner.CornerRadius = UDim.new(0,10)
+	return btn
+end
+
+local upBtn = createDirButton("↑",UDim2.new(0.05,0,0.8,0))
+local downBtn = createDirButton("↓",UDim2.new(0.05,0,0.9,0))
+local leftBtn = createDirButton("←",UDim2.new(0,0,0.85,0))
+local rightBtn = createDirButton("→",UDim2.new(0.1,0,0.85,0))
+
+local flyDir = Vector3.new(0,0,0)
+local function updateFlyDir()
+	local dir = Vector3.new(0,0,0)
+	if upBtn:IsPressed() then dir = dir + Vector3.new(0,1,0) end
+	if downBtn:IsPressed() then dir = dir + Vector3.new(0,-1,0) end
+	if leftBtn:IsPressed() then dir = dir + hrp.CFrame.RightVector * -1 end
+	if rightBtn:IsPressed() then dir = dir + hrp.CFrame.RightVector end
+	flyDir = dir
+end
+
+-- ----------------------
+-- Main Loop
+-- ----------------------
+RunService.RenderStepped:Connect(function()
+	-- Update Humanoid reference
+	humanoid = character:FindFirstChildOfClass("Humanoid")
+	hrp = character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not hrp then return end
+
+	-- Noclip
+	if noclipping then
+		for _,part in pairs(character:GetDescendants()) do
+			if part:IsA("BasePart") then
+				part.CanCollide = false
+			end
+		end
+	end
+
+	-- Fly
+	if flying then
+		updateFlyDir()
+		if flyDir.Magnitude > 0 then
+			hrp.Velocity = flyDir.Unit * flySpeed
+		else
+			hrp.Velocity = Vector3.new(0,0,0)
+		end
+	end
+end)
+
+-- ----------------------
+-- Update on Respawn
+-- ----------------------
+player.CharacterAdded:Connect(function(char)
+	character = char
+	humanoid = char:WaitForChild("Humanoid")
+	hrp = char:WaitForChild("HumanoidRootPart")
+end)
